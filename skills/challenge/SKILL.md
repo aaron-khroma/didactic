@@ -69,6 +69,13 @@ Plan as many challenges as the chosen topics need, one per piece. A big topic ca
 
 Glue code, secrets, and anything whose only "right" answer is memorized trivia make poor challenges. Order the challenges so each one builds on the ones before it, and give each a letter (`A`, `B`, …) and a short name.
 
+**Choose each challenge's blur** from how familiar the user is with what the piece asks of them, judged from `LOG.md`, the learner file, and what you've seen of their work in this session:
+- **New or complex concepts** take `low`, or `medium` for a new idea in familiar syntax: the shading shows the code's shape, so the effort goes into the idea.
+- **Familiar patterns** take `high`, or `bars` for code the user has written many times: they know the parts, so working out the structure is the challenge.
+- **When you can't tell,** use `config.json`'s default, and say so in the brief and your reply, so the user can correct you.
+
+Mix both kinds in a round. Besides the low-blur challenges that teach new topics, plan some high-blur ones: familiar concepts put to unfamiliar use for the project's goals, where the code's structure is newer than its parts. A blur the user asks for on a challenge overrides your choice.
+
 ## 4. Shape the pieces
 
 Reshape each piece for reading, and prove it green again. Spread it into small functional steps, one idea each (a declaration, a guard, a call, a returned cleanup), with a blank line between steps. Above each step, write a comment explaining what it does and why, as well-written finished code would: generous enough that a reader new to the topic can follow the reasoning, without spelling out the syntax.
@@ -87,7 +94,7 @@ node blocks.mjs censor <file> --lines 38-73 --id C --title "Installing during re
 ```
 
 - **`--tests`**: the check command that turns this block green.
-- **`--blur`**: how much the shading gives away. `bars` shades every character `▒`; `high` keeps spaces; `medium` also shows brackets as `▓`; `low` also shows operators and punctuation as `░`. Brackets are `()`, `[]`, `{}`, and, in languages with generics or tags, `<>` pairs; comparisons and shifts stay operators. Use `config.json`'s default unless the user asks for an easier or harder challenge.
+- **`--blur`**: how much the shading gives away. `bars` shades every character `▒`; `high` keeps spaces; `medium` also shows brackets as `▓`; `low` also shows operators and punctuation as `░`. Brackets are `()`, `[]`, `{}`, and, in languages with generics or tags, `<>` pairs; comparisons and shifts stay operators. Use the blur chosen for the challenge in step 3.
 - **`--placeholder`**: the smallest code that keeps the file compiling and the check red (a stub `const` of the right type, a `throw`). The tool puts it at the bottom of the block under a comment saying to delete it once the code above is written. Leave it out when the code around the block already compiles.
 - **Title**: the tool rejects one too long for the block's width; shorten it.
 
@@ -106,7 +113,7 @@ Leave the challenge files uncommitted. Commit the rest of the task's work as you
 ## 6. Brief the user
 
 Write one file, `challenge-<slug>.md` in the notes folder, with a heading for **every** topic from step 2, chosen or not:
-- It opens with a short status (what was built, what's committed, what's red), a note on reading a block (the shading at each blur in use, and that the file isn't formatted until its blocks are cleaned, because a formatter moves leftover shading onto code lines), and a table of the challenges in order, with links, checks, and blur.
+- It opens with a short status (what was built, what's committed, what's red), a note on reading a block (the shading at each blur in use, and that the file isn't formatted until its blocks are cleaned, because a formatter moves leftover shading onto code lines), and a table of the challenges in order, with links, checks, and blur, plus a few words on why each blur (or that it's the default, because the user's familiarity was unclear).
 - Chosen topics get a full brief, in the planned order.
 - Each topic the user didn't choose gets its own heading too, placed where it helps (a topic a later challenge builds on goes just before that challenge). It explains the concepts and summarizes what was built to handle that concern, with links to the code and official docs. When the user asked a question about a topic, the section answers it.
 
@@ -130,7 +137,7 @@ Done when: the file has a section for every topic, and every saved `brief.md` ma
 
 Your reply then gives:
 - the link to the file
-- one line per challenge: its name, link, blur, and check command
+- one line per challenge: its name, link, blur and the reason for it, and check command
 - the order to do them in
 
 ## 7. Review the user's solution
