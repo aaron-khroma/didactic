@@ -35,12 +35,16 @@ describe('shade', () => {
 		assert.equal(shade(code, 'low'), '▒▒▒ ▒▒▒▒▒▒ ░ ▒▒▒▒▒▒▒▒▒▒▓▒▒▒▒▒▒▒▒░ ▒▒▒▓');
 	});
 
-	it('marks only spaces at medium blur', () => {
-		assert.equal(shade(code, 'medium'), '▒▒▒░▒▒▒▒▒▒░▒░▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░▒▒▒▒');
+	it('keeps spaces and brackets at medium blur', () => {
+		assert.equal(shade(code, 'medium'), '▒▒▒ ▒▒▒▒▒▒ ▒ ▒▒▒▒▒▒▒▒▒▒▓▒▒▒▒▒▒▒▒▒ ▒▒▒▓');
 	});
 
-	it('hides everything at high blur', () => {
-		assert.equal(shade(code, 'high'), '▒'.repeat(code.length));
+	it('keeps only spaces at high blur', () => {
+		assert.equal(shade(code, 'high'), '▒▒▒ ▒▒▒▒▒▒ ▒ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒ ▒▒▒▒');
+	});
+
+	it('hides everything as bars', () => {
+		assert.equal(shade(code, 'bars'), '▒'.repeat(code.length));
 	});
 
 	it('rejects an unknown blur', () => {
@@ -51,8 +55,8 @@ describe('shade', () => {
 describe('censorLine', () => {
 	it('moves the comment marker into the indentation, so the shading starts where the code did', () => {
 		const line = "\t\tconsole.log('Hello world');";
-		assert.equal(censorLine(line, { syntax: ts, blur: 'high', tabWidth: 4 }), `\t  //${'▒'.repeat(27)}`);
-		assert.equal(censorLine(line, { syntax: ts, blur: 'high', tabWidth: 2 }), `\t//${'▒'.repeat(27)}`);
+		assert.equal(censorLine(line, { syntax: ts, blur: 'bars', tabWidth: 4 }), `\t  //${'▒'.repeat(27)}`);
+		assert.equal(censorLine(line, { syntax: ts, blur: 'bars', tabWidth: 2 }), `\t//${'▒'.repeat(27)}`);
 	});
 
 	it('uses spaces in space-indented code', () => {
@@ -117,7 +121,7 @@ describe('blocks in a file', () => {
 	it('censors a range into a block, saves the solution, and finds the block again', () => {
 		const { dir, file, read } = scratch('f.ts', source);
 		const save = join(dir, 'solution.ts');
-		censor(file, { lines: '2-5', id: 'A', title: 'Adding up', tests: 'npm test', save, placeholder: 'return 0;', width: '50', tabWidth: '4' });
+		censor(file, { lines: '2-5', id: 'A', title: 'Adding up', tests: 'npm test', save, placeholder: 'return 0;', blur: 'bars', width: '50', tabWidth: '4' });
 		assert.equal(readFileSync(save, 'utf8'), '\t// Add them up.\n\tconst total = 1 + 2;\n\n\treturn total;\n');
 		const text = read();
 		assert.match(text, /\n\t\/\/ Add them up\.\n  \/\/▒{20}\n\n  \/\/▒{13}\n/);
@@ -131,7 +135,7 @@ describe('blocks in a file', () => {
 	it('restyles to a new blur from the solution, and cleans back to the code and comments', () => {
 		const { dir, file, read } = scratch('f.ts', source);
 		const save = join(dir, 'solution.ts');
-		censor(file, { lines: '2-5', id: 'A', title: 'Adding up', tests: 'npm test', save, width: '50', tabWidth: '4' });
+		censor(file, { lines: '2-5', id: 'A', title: 'Adding up', tests: 'npm test', save, blur: 'bars', width: '50', tabWidth: '4' });
 		restyle(file, { blur: ['A=low'], solution: [`A=${save}`], width: '40', tabWidth: '4' });
 		const text = read();
 		assert.match(text, /  \/\/▒▒▒▒▒ ▒▒▒▒▒ ░ ▒ ░ ▒░\n/);
