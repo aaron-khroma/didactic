@@ -125,7 +125,10 @@ Leave the challenge files uncommitted. Commit the rest of the task's work as you
 ## 6. Brief the user
 
 Write one file, `challenge-<slug>.md` in the notes folder, with a heading for **every** topic from step 2, chosen or not:
-- It opens with a short status (what was built, what's committed, what's red), a note on reading a block (the shading at each blur and token mode in use, and that the file isn't formatted until its blocks are cleaned, because a formatter moves leftover shading onto code lines), and a table of the challenges in order, with links, checks, blur, and token mode, plus a few words on why each (or that it's the default, because the user's familiarity was unclear).
+- It opens with **the system at a glance**, so the user knows what was built before any challenge asks them to write part of it. Treat it as a map, not a tutorial. It has two parts:
+  - **A summary**, a few short paragraphs. What the system does, the path data takes through it from input to output, and how the new code joins the code that was already there.
+  - **A hierarchy diagram** in a fenced code block. It's a tree grouped by file, listing every construct the task created: functions, components, types and interfaces, constants and tables, generated variables (CSS custom properties, tokens), and test helpers. Give each one its kind and a few words on its role. Show what each uses or produces with labeled arrows (`→ calls`, `→ reads`, `→ produces`), and mark existing code it touches as `(existing)`. Mark each construct that holds a challenge with that challenge's letter, so the user can find their pieces on the map.
+- Then comes a short status (what was built, what's committed, what's red), a note on reading a block (the shading at each blur and token mode in use, and that the file isn't formatted until its blocks are cleaned, because a formatter moves leftover shading onto code lines), and a table of the challenges in order, with links, checks, blur, and token mode, plus a few words on why each (or that it's the default, because the user's familiarity was unclear).
 - Chosen topics get a full brief, in the planned order.
 - Each topic the user didn't choose gets its own heading too, placed where it helps (a topic a later challenge builds on goes just before that challenge). It explains the concepts and summarizes what was built to handle that concern, with links to the code and official docs. When the user asked a question about a topic, the section answers it.
 
@@ -145,7 +148,7 @@ Each brief has these parts:
 
 Check that every link resolves before you write it.
 
-Done when: the file has a section for every topic, and every saved `brief.md` matches its section.
+Done when: the file opens with the system at a glance, its diagram names every construct the task created, it has a section for every topic, and every saved `brief.md` matches its section.
 
 Your reply then gives:
 - the link to the file
