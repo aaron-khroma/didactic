@@ -44,6 +44,15 @@ The shading's **blur** sets the difficulty. The line above is `var handle = setT
 
 "Brackets" are paired container symbols: `()`, `[]`, `{}`, and, in languages with generics or tags (TypeScript, JSX, Java, Rust, C++, HTML, …), `<>`. A `<` or `>` counts as a bracket only when it touches its contents (`Array<T>`, `<div>`) and pairs up; comparisons like `x < y` stay `░`.
 
+**Tokens** are the names the hidden code invents for itself, such as its variables and parameters. They spare you from guessing the agent's naming conventions. The agent picks a mode for each challenge, and you can ask for another:
+
+| Token mode | Shows                                                        | `const stopProbing = probe(wire, wirePath);` at high blur |
+| ---------- | ------------------------------------------------------------ | -------------------------------------------------------- |
+| unblur     | tokens as written                                            | `▒▒▒▒▒ stopProbing ▒ ▒▒▒▒▒▒wire▒ ▒▒▒▒▒▒▒▒▒▒`              |
+| list       | tokens shaded, and listed in the block's `TOKENS:` line      | `▒▒▒▒▒ ▒▒▒▒▒▒▒▒▒▒▒ ▒ ▒▒▒▒▒▒▒▒▒▒▒ ▒▒▒▒▒▒▒▒▒▒`              |
+| cross      | tokens' letters and digits as `x`, capitals as `X`           | `▒▒▒▒▒ xxxxXxxxxxx ▒ ▒▒▒▒▒▒xxxx▒ ▒▒▒▒▒▒▒▒▒▒`              |
+| blur       | tokens shaded like any code                                  | `▒▒▒▒▒ ▒▒▒▒▒▒▒▒▒▒▒ ▒ ▒▒▒▒▒▒▒▒▒▒▒ ▒▒▒▒▒▒▒▒▒▒`              |
+
 Each block's `TESTS:` line is the check that goes from red to green when your code is right. A brief in the repo's notes folder teaches each concept: the problem it solves, how it works phase by phase, a trace through the real code, the official docs, and hints from gentle to strong. When you're done, the agent reviews your code like a senior colleague, logs what you practiced, and cleans the blocks out before committing. Commits read as ordinary project work.
 
 ## Install
@@ -74,11 +83,12 @@ The extension adds the skill and a `/challenge <task>` command. Update with `gem
 Your practice archive lives in `~/.didactic/` (or the folder named by `DIDACTIC_HOME`): saved reference solutions, `LOG.md` of what you've practiced, and an optional `config.json`:
 
 ```json
-{ "width": 50, "blur": "high", "tabWidth": "auto" }
+{ "width": 50, "blur": "high", "tokenMode": "unblur", "tabWidth": "auto" }
 ```
 
 - **`width`**: the block markers' width in columns, or `"auto"` to end them at the project's line length (the editor's first ruler, `.editorconfig`'s `max_line_length`, or Prettier's `printWidth`).
 - **`blur`**: the default difficulty, for challenges where the agent can't judge how familiar you are with the topic. Otherwise it picks each challenge's blur: low for new or complex concepts, high for familiar patterns put to new use, with both kinds mixed in a round. Ask for a different blur on any challenge, or to lower one as a hint.
+- **`tokenMode`**: the default token mode, for challenges where the agent can't judge. Otherwise it picks `unblur` for new concepts, and `list`, `cross`, or `blur` for familiar ones.
 - **`tabWidth`**: how wide a tab looks in your editor, so shading lines up with the code it hides. `"auto"` reads `.editorconfig` and VS Code's settings.
 
 On the first run in a repo, the agent also asks what you want from challenges there. By default you just take part in writing the code, but you can name specific goals: a language you're new to, or what you want explained more than usual. Your answers go in `learner.md` in the repo's notes folder, which stays out of git, and the agent adds to it as you give feedback.
@@ -88,8 +98,8 @@ On the first run in a repo, the agent also asks what you want from challenges th
 `skills/challenge/scripts/blocks.mjs` does the censoring. It has no dependencies.
 
 ```sh
-node blocks.mjs censor <file> --lines 38-73 --id C --title "..." --tests "..." [--blur low] [--save <file>] [--placeholder <code>]
-node blocks.mjs restyle <file> [--id C] [--blur C=low --solution C=<file>]
+node blocks.mjs censor <file> --lines 38-73 --id C --title "..." --tests "..." [--blur low] [--tokens a,b] [--token-mode unblur] [--save <file>] [--placeholder <code>]
+node blocks.mjs restyle <file> [--id C] [--blur C=low] [--tokens C=a,b] [--token-mode C=cross] [--solution C=<file>]
 node blocks.mjs list <file>...
 node blocks.mjs clean <file>
 ```

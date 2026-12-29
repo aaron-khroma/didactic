@@ -52,7 +52,7 @@ For each topic, give:
 
 With four topics or fewer, ask with a multiple-choice question tool if you have one (multi-select). Otherwise, give a numbered list and end your turn.
 
-If `config.json` doesn't exist yet, this is the user's first run: along with the topics, explain the blur levels, showing one line of this task's code at each (`low` keeps spaces, `▓` brackets and `░` punctuation; `medium` drops the punctuation; `high` keeps only spaces; `bars` hides everything), and ask which to use by default. Write their choice to `config.json` as `{ "blur": "<level>" }`; if they don't pick one, write `low`. Later runs skip this, and the user can still ask for a different blur on any challenge.
+If `config.json` doesn't exist yet, this is the user's first run: along with the topics, explain the blur levels, showing one line of this task's code at each (`low` keeps spaces, `▓` brackets and `░` punctuation; `medium` drops the punctuation; `high` keeps only spaces; `bars` hides everything), and ask which to use by default. Explain the token modes too (see step 3), with the same line, and ask for a default. Write their choices to `config.json` as `{ "blur": "<level>", "tokenMode": "<mode>" }`; if they don't pick, write `low` and `unblur`. Later runs skip this, and the user can still ask for a different blur or token mode on any challenge.
 
 If the learner file doesn't exist yet, ask what the user wants from challenges in this repo. The default is **taking part**: writing pieces of the code to keep a real understanding of it. Some users also have **learning goals**: a language, framework, or skill they're building, or a background that leaves gaps (years of untyped code before a typed language, say). Ask what they're new to and what they want explained more than usual. Write the answers to the learner file. If they only want to take part, write that as the goal.
 
@@ -76,6 +76,16 @@ Glue code, secrets, and anything whose only "right" answer is memorized trivia m
 
 Mix both kinds in a round. Besides the low-blur challenges that teach new topics, plan some high-blur ones: familiar concepts put to unfamiliar use for the project's goals, where the code's structure is newer than its parts. A blur the user asks for on a challenge overrides your choice.
 
+**List each challenge's tokens**: the names the piece invents for itself, which the user can't know in advance. These are its local variables and constants, parameters, inner functions, destructured bindings, and loop variables. Names the piece gets from elsewhere stay shaded: imports, the surrounding code's names, and names an API dictates (a method, an option key, a property the library defines). Those are part of what the user is learning, or they can find them by reading around the block. Tokens spare the user from guessing your naming conventions, so the effort goes into what the code does with the data.
+
+**Choose the token mode** the same way as the blur:
+- **`unblur`** leaves tokens as written in the shading. It shows what data each line handles and where. Use it with new or complex concepts.
+- **`list`** shades tokens like any code and lists them in the block's header. The user knows the names but has to work out where each one goes.
+- **`cross`** replaces each token's letters and digits with `x`, and its capitals with `X`: `stopProbing` becomes `xxxxXxxxxxx`. The user sees where names go and how long they are, and invents their own, so the tests and the code around the block are their only guide.
+- **`blur`** shades tokens like any code, with no list. The user works out the names along with everything else. Use it, or `cross`, with familiar patterns.
+
+When you can't tell, use `config.json`'s `tokenMode` (`unblur` if unset). A mode the user asks for overrides your choice.
+
 ## 4. Shape the pieces
 
 Reshape each piece for reading, and prove it green again. Spread it into small functional steps, one idea each (a declaration, a guard, a call, a returned cleanup), with a blank line between steps. Above each step, write a comment explaining what it does and why, as well-written finished code would: generous enough that a reader new to the topic can follow the reasoning, without spelling out the syntax.
@@ -90,21 +100,23 @@ Censor each piece with the block tool. It saves the piece as the reference solut
 node blocks.mjs censor <file> --lines 38-73 --id C --title "Installing during render" \
   --tests 'npx vitest run -t "Device"' \
   --save ~/.didactic/challenges/<repo>/<YYYY-MM-DD>-<slug>/solution.<ext> \
-  [--blur low|medium|high|bars] [--placeholder '<code>']
+  [--blur low|medium|high|bars] [--tokens 'name,name'] [--token-mode blur|list|unblur|cross] \
+  [--placeholder '<code>']
 ```
 
 - **`--tests`**: the check command that turns this block green.
 - **`--blur`**: how much the shading gives away. `bars` shades every character `▒`; `high` keeps spaces; `medium` also shows brackets as `▓`; `low` also shows operators and punctuation as `░`. Brackets are `()`, `[]`, `{}`, and, in languages with generics or tags, `<>` pairs; comparisons and shifts stay operators. Use the blur chosen for the challenge in step 3.
+- **`--tokens`** and **`--token-mode`**: the tokens and mode chosen in step 3. Tokens match whole words only, so `wire` doesn't touch `wirePath`. The tool saves the blur and tokens to `block.json` beside the solution, so a later `restyle` shades the block the same way.
 - **`--placeholder`**: the smallest code that keeps the file compiling and the check red (a stub `const` of the right type, a `throw`). The tool puts it at the bottom of the block under a comment saying to delete it once the code above is written. Leave it out when the code around the block already compiles.
 - **Title**: the tool rejects one too long for the block's width; shorten it.
 
 Comments and blank lines stay exactly as written, so the user sees the piece's whole shape and spends their effort on what each line says. The tool prints the block's line range for the brief's links; `blocks.mjs list <file>` prints every block's range again.
 
-To change a block after the user has started it (a new width, a new blur, a format change), use `blocks.mjs restyle <file> [--id C] [--blur C=low --solution C=<solution file>]`. It redraws the markers and re-places or re-shades only the censored lines; the user's own code stays as they left it. If a formatter has run over a block, pass its `--solution` so each censored line gets its column back.
+To change a block after the user has started it (a new width, a new blur, a format change), use `blocks.mjs restyle <file> [--id C] [--blur C=low] [--tokens C=<name,name>] [--token-mode C=unblur] --solution C=<solution file>`. Settings you don't pass come from `block.json`. It redraws the markers and re-places or re-shades only the censored lines; the user's own code stays as they left it. If a formatter has run over a block, pass its `--solution` so each censored line gets its column back.
 
-Settings: `--width <columns|auto>` (default 50) and `--tab-width <columns|auto>` (default `auto`, read from `.editorconfig` and the editor's settings), with defaults from `config.json`, such as `{ "width": 50, "blur": "low", "tabWidth": "auto" }`. Width `auto` ends the markers at the project's line length.
+Settings: `--width <columns|auto>` (default 50) and `--tab-width <columns|auto>` (default `auto`, read from `.editorconfig` and the editor's settings), with defaults from `config.json`, such as `{ "width": 50, "blur": "low", "tokenMode": "unblur", "tabWidth": "auto" }`. Width `auto` ends the markers at the project's line length.
 
-Then create `brief.md` next to each saved solution: that challenge's brief from step 6, plus the file path, the line range, the blur, and the check command. References live outside the repo, so they never get committed. If a file you're censoring is already committed, tell the user that `git diff` would reveal the answer.
+Then create `brief.md` next to each saved solution: that challenge's brief from step 6, plus the file path, the line range, the blur, the tokens and their mode, and the check command. References live outside the repo, so they never get committed. If a file you're censoring is already committed, tell the user that `git diff` would reveal the answer.
 
 Run the checks again. Done when: they fail exactly where the censored blocks are (the **red** signal), and nowhere else.
 
@@ -113,7 +125,7 @@ Leave the challenge files uncommitted. Commit the rest of the task's work as you
 ## 6. Brief the user
 
 Write one file, `challenge-<slug>.md` in the notes folder, with a heading for **every** topic from step 2, chosen or not:
-- It opens with a short status (what was built, what's committed, what's red), a note on reading a block (the shading at each blur in use, and that the file isn't formatted until its blocks are cleaned, because a formatter moves leftover shading onto code lines), and a table of the challenges in order, with links, checks, and blur, plus a few words on why each blur (or that it's the default, because the user's familiarity was unclear).
+- It opens with a short status (what was built, what's committed, what's red), a note on reading a block (the shading at each blur and token mode in use, and that the file isn't formatted until its blocks are cleaned, because a formatter moves leftover shading onto code lines), and a table of the challenges in order, with links, checks, blur, and token mode, plus a few words on why each (or that it's the default, because the user's familiarity was unclear).
 - Chosen topics get a full brief, in the planned order.
 - Each topic the user didn't choose gets its own heading too, placed where it helps (a topic a later challenge builds on goes just before that challenge). It explains the concepts and summarizes what was built to handle that concern, with links to the code and official docs. When the user asked a question about a topic, the section answers it.
 
@@ -137,7 +149,7 @@ Done when: the file has a section for every topic, and every saved `brief.md` ma
 
 Your reply then gives:
 - the link to the file
-- one line per challenge: its name, link, blur and the reason for it, and check command
+- one line per challenge: its name, link, blur and token mode and the reasons for them, and check command
 - the order to do them in
 
 ## 7. Review the user's solution
@@ -145,6 +157,6 @@ Your reply then gives:
 When the user says they're done or asks for a check, run the checks and compare their code with the reference:
 
 - **Green**: say so, then review it like a senior colleague. Note what's idiomatic, and explain any difference from the reference and why one might be preferred. Different but equally good is a pass; say that too.
-- **Still red**: show which check fails and what it means, and offer the next hint. If the user is stuck on the concept itself, expand that topic's **How it works** section in both copies of the brief rather than only answering in chat. A lower blur (`restyle --blur`) is a stronger hint the user can ask for. Reveal the reference only when they ask.
+- **Still red**: show which check fails and what it means, and offer the next hint. If the user is stuck on the concept itself, expand that topic's **How it works** section in both copies of the brief rather than only answering in chat. A lower blur (`restyle --blur`), or tokens unblurred (`restyle --token-mode`), is a stronger hint the user can ask for. Reveal the reference only when they ask.
 
 For each finished challenge, append a line to `LOG.md` (`date · repo · concept · outcome`), so future challenges build on what the user has practiced. Once every challenge in a file is green, run `blocks.mjs clean <file>`, which removes the markers, any leftover censored lines, and the placeholder. `clean` finds a censored line only when it's on a line of its own. If the file was formatted first, a formatter may have moved leftover shading to the end of a code line (`cond ? //▒▒▒`), so search the file for the shading characters and remove what's left. Then pare the step comments down to the ones that explain something non-obvious, run the formatter, and commit if the task called for commits.

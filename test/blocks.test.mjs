@@ -52,6 +52,38 @@ describe('shade', () => {
 	});
 });
 
+describe('tokens', () => {
+	const code = 'const stopProbing = probe(wire, wirePath);';
+	const names = ['stopProbing', 'wire'];
+
+	it('leaves whole-word tokens as written in unblur mode, at any blur', () => {
+		assert.equal(shade(code, 'high', new Set(), { names, mode: 'unblur' }), '▒▒▒▒▒ stopProbing ▒ ▒▒▒▒▒▒wire▒ ▒▒▒▒▒▒▒▒▒▒');
+		assert.equal(shade(code, 'bars', new Set(), { names, mode: 'unblur' }), '▒▒▒▒▒▒stopProbing▒▒▒▒▒▒▒▒▒wire▒▒▒▒▒▒▒▒▒▒▒▒');
+	});
+
+	it('crosses tokens out in cross mode, keeping capitals', () => {
+		assert.equal(shade(code, 'low', new Set(), { names, mode: 'cross' }), '▒▒▒▒▒ xxxxXxxxxxx ░ ▒▒▒▒▒▓xxxx░ ▒▒▒▒▒▒▒▒▓░');
+		assert.equal(shade('my_val2', 'low', new Set(), { names: ['my_val2'], mode: 'cross' }), 'xx_xxxx');
+	});
+
+	it('shades tokens like any code in blur and list modes, and lists them in the header', () => {
+		assert.equal(shade(code, 'high', new Set(), { names, mode: 'blur' }), shade(code, 'high'));
+		assert.equal(shade(code, 'high', new Set(), { names, mode: 'list' }), shade(code, 'high'));
+		assert.equal(header({ id: 'A', title: 'T', tests: 'npm test', tokens: names, width: 40 }).at(-1), 'TOKENS: stopProbing, wire');
+	});
+
+	it('rejects an unknown mode', () => {
+		assert.throws(() => shade(code, 'low', new Set(), { names, mode: 'hidden' }), /Unknown token mode/);
+	});
+
+	it('reads censored lines that show tokens, but not plain comments', () => {
+		const settings = { syntax: ts, tabWidth: 4 };
+		assert.equal(parseCensored('  //▒▒▒▒▒ stopProbing ▒', settings).content, '▒▒▒▒▒ stopProbing ▒');
+		assert.equal(parseCensored('  //xxxxXxxxxxx ▒', settings).content, 'xxxxXxxxxxx ▒');
+		assert.equal(parseCensored('	// Stop probing the wire', settings), null);
+	});
+});
+
 describe('censorLine', () => {
 	it('moves the comment marker into the indentation, so the shading starts where the code did', () => {
 		const line = "\t\tconsole.log('Hello world');";
@@ -140,6 +172,29 @@ describe('blocks in a file', () => {
 		const text = read();
 		assert.match(text, /  \/\/▒▒▒▒▒ ▒▒▒▒▒ ░ ▒ ░ ▒░\n/);
 		assert.match(text, new RegExp(`\\t${'▄'.repeat(40)}\\n`));
+		clean(file, { tabWidth: '4' });
+		assert.equal(read(), 'function f(): number {\n\t// Add them up.\n}\n');
+	});
+
+	it('censors with tokens, saves them beside the solution, and restyles to another mode', () => {
+		const { dir, file, read } = scratch('f.ts', source);
+		const save = join(dir, 'solution.ts');
+		censor(file, { lines: '2-5', id: 'A', title: 'Adding up', tests: 'npm test', save, blur: 'high', tokens: 'total', tokenMode: 'unblur', width: '50', tabWidth: '4' });
+		assert.match(read(), /  \/\/▒▒▒▒▒ total ▒ ▒ ▒ ▒▒\n\n  \/\/▒▒▒▒▒▒ total▒\n/);
+		assert.deepEqual(JSON.parse(readFileSync(join(dir, 'block.json'), 'utf8')), { blur: 'high', tokens: ['total'], tokenMode: 'unblur' });
+
+		restyle(file, { tokenMode: ['A=list'], solution: [`A=${save}`], width: '50', tabWidth: '4' });
+		let text = read();
+		assert.match(text, /\tTOKENS: total\n/);
+		assert.match(text, /  \/\/▒▒▒▒▒ ▒▒▒▒▒ ▒ ▒ ▒ ▒▒\n/);
+		const [block] = findBlocks(text.split('\n'));
+		assert.deepEqual([block.tests, block.tokens], ['npm test', ['total']]);
+
+		restyle(file, { tokenMode: ['A=cross'], solution: [`A=${save}`], width: '50', tabWidth: '4' });
+		text = read();
+		assert.doesNotMatch(text, /TOKENS:/);
+		assert.match(text, /  \/\/▒▒▒▒▒ xxxxx ▒ ▒ ▒ ▒▒\n/);
+
 		clean(file, { tabWidth: '4' });
 		assert.equal(read(), 'function f(): number {\n\t// Add them up.\n}\n');
 	});

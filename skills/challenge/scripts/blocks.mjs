@@ -5,13 +5,15 @@
  *
  *   node blocks.mjs censor <file> --lines 38-73 --id C --title "Installing during render"
  *                          --tests 'npx vitest run -t "GDevice"' [--blur low|medium|high|bars]
+ *                          [--tokens <name,name>] [--token-mode blur|list|unblur|cross]
  *                          [--save <solution file>] [--placeholder <code>]
- *   node blocks.mjs restyle <file> [--id C] [--blur [C=]low] [--solution C=<solution file>]
+ *   node blocks.mjs restyle <file> [--id C] [--blur [C=]low] [--tokens [C=]<name,name>]
+ *                           [--token-mode [C=]cross] [--solution C=<solution file>]
  *   node blocks.mjs list <file>...
  *   node blocks.mjs clean <file>
  *
  * Shared options: --width <columns|auto> and --tab-width <columns|auto>. Defaults come from
- * ~/.didactic/config.json ({ "width": 50, "blur": "low", "tabWidth": "auto" }), or the folder
+ * ~/.didactic/config.json ({ "width": 50, "blur": "low", "tokenMode": "unblur", "tabWidth": "auto" }), or the folder
  * named by DIDACTIC_HOME.
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -20,11 +22,55 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-// ─── Shading ────────────────────────────────────────────────────────────────────────────────────
+// ─── Blur ───────────────────────────────────────────────────────────────────────────────────────
 
 export const BLURS = ['low', 'medium', 'high', 'bars'];
 const BRACKETS = new Set('()[]{}');
 const WORD = /[\p{L}\p{N}_$]/u;
+
+// ─── Tokens ─────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Tokens are the names a piece declares for itself (its variables, parameters, and functions),
+ * which the user can't know in advance. Each mode shows them a different way:
+ * - blur: shaded like any code.
+ * - list: shaded like any code, and listed in the block's header.
+ * - unblur: left as written.
+ * - cross: letters and digits crossed out, keeping case: `stopProbing` becomes `xxxxXxxxxxx`.
+ */
+export const TOKEN_MODES = ['blur', 'list', 'unblur', 'cross'];
+
+/** The character indexes covered by whole-word occurrences of the token names in some code. */
+export function tokenSpans(chars, names) {
+	const covered = new Set();
+	const isWord = (ch) => ch !== undefined && WORD.test(ch);
+	for (const name of names) {
+		const target = [...name];
+		for (let i = 0; i + target.length <= chars.length; i++) {
+			if (target.some((ch, k) => chars[i + k] !== ch)) continue;
+			if (isWord(chars[i - 1]) || isWord(chars[i + target.length])) continue;
+			for (let k = 0; k < target.length; k++) covered.add(i + k);
+		}
+	}
+	return covered;
+}
+
+/** Cross out one character of a token: `X` for capitals, `x` for other letters and digits. */
+export function crossOut(ch) {
+	if (ch !== ch.toLowerCase()) return 'X';
+	return /[\p{L}\p{N}]/u.test(ch) ? 'x' : ch;
+}
+
+/** Check token settings: `{ names, mode }`, or null for none. */
+function checkTokens(tokens) {
+	if (!tokens || tokens.names.length === 0) return null;
+	if (!TOKEN_MODES.includes(tokens.mode)) {
+		throw new Error(`Unknown token mode "${tokens.mode}": use ${TOKEN_MODES.join(', ')}.`);
+	}
+	return tokens;
+}
+
+// ─── Shading ────────────────────────────────────────────────────────────────────────────────────
 
 /**
  * Shade code by blur level, one block per character. `angles` holds the character indexes of `<`
@@ -33,11 +79,15 @@ const WORD = /[\p{L}\p{N}_$]/u;
  * - medium: spaces stay; brackets are ▓; everything else is ▒.
  * - high: spaces stay; everything else is ▒.
  * - bars: everything is ▒.
+ * `tokens` (`{ names, mode }`) are then shown as their mode says, at any blur.
  */
-export function shade(code, blur, angles = new Set()) {
+export function shade(code, blur, angles = new Set(), tokens = null) {
 	if (!BLURS.includes(blur)) throw new Error(`Unknown blur "${blur}": use ${BLURS.join(', ')}.`);
-	return [...code]
+	const chars = [...code];
+	const shown = checkTokens(tokens) && ['unblur', 'cross'].includes(tokens.mode) ? tokenSpans(chars, tokens.names) : new Set();
+	return chars
 		.map((ch, i) => {
+			if (shown.has(i)) return tokens.mode === 'cross' ? crossOut(ch) : ch;
 			if (blur === 'bars') return '▒';
 			if (/\s/.test(ch)) return ' ';
 			if (blur === 'high') return '▒';
@@ -148,9 +198,9 @@ function placeShade(content, col, useTabs, { syntax, tabWidth }) {
 }
 
 /** Censor one line of code in place. */
-export function censorLine(line, { syntax, blur, tabWidth }, angles) {
+export function censorLine(line, { syntax, blur, tabWidth, tokens = null }, angles) {
 	const indent = leading(line);
-	return placeShade(shade(codeOf(line), blur, angles), columns(indent, tabWidth), indent.includes('\t'), {
+	return placeShade(shade(codeOf(line), blur, angles, tokens), columns(indent, tabWidth), indent.includes('\t'), {
 		syntax,
 		tabWidth,
 	});
@@ -169,7 +219,8 @@ export function parseCensored(line, { syntax, tabWidth }) {
 	rest = rest.slice(open.length, rest.length - close.length);
 	const older = rest.startsWith(' ');
 	const content = rest.trimStart();
-	if (!/^[░▒▓][░▒▓ ]*$/.test(content)) return null;
+	// Shading, plus any tokens shown in it; a line with no shading at all is a comment or code.
+	if (!/^[░▒▓\p{L}\p{N}_$ ]+$/u.test(content) || !/[░▒▓]/.test(content)) return null;
 	const col = columns(indent, tabWidth) + (older ? 0 : open.length);
 	return { content, col, useTabs: indent.includes('\t') };
 }
@@ -199,7 +250,7 @@ export function classify(lines, syntax) {
 const MIN_WIDTH = 30;
 
 /** The marker lines above a block's content, `width` columns wide. */
-export function header({ id, title, tests, width }) {
+export function header({ id, title, tests, tokens, width }) {
 	const bar = `▌${'█'.repeat(width - 2)}▐`;
 	const label = `▌███ [${id}] ${title} `;
 	const fill = width - 1 - [...label].length;
@@ -214,6 +265,7 @@ export function header({ id, title, tests, width }) {
 		bar,
 		`${'▙▄▄▄ START CHALLENGE '.padEnd(width - 1, '▄')}▟`,
 		`TESTS: ${tests}`,
+		...(tokens?.length ? [`TOKENS: ${tokens.join(', ')}`] : []),
 	];
 }
 
@@ -275,6 +327,8 @@ export function findBlocks(lines) {
 		const testsMatch = /^TESTS:\s*(.*)$/.exec(markerText(lines[next] ?? ''));
 		const tests = testsMatch ? testsMatch[1] : '';
 		if (testsMatch) next++;
+		const tokensMatch = /^TOKENS:\s*(.*)$/.exec(markerText(lines[next] ?? ''));
+		if (tokensMatch) next++;
 		if (CLOSERS.has(lines[next]?.trim())) next++;
 
 		// END, with an opening comment token above it and marker lines below.
@@ -304,6 +358,7 @@ export function findBlocks(lines) {
 			id: titleMatch?.[1] ?? '?',
 			title: titleMatch?.[2] ?? '',
 			tests,
+			tokens: tokensMatch ? tokensMatch[1].split(/,\s*/).filter(Boolean) : [],
 			indent: leading(lines[startLine]),
 			content: lines.slice(next, contentEnd),
 		});
@@ -336,7 +391,7 @@ function markerWidth(indent, { width, lineLength, tabWidth }) {
  * match each censored line to the next source line of its length: that line's own indentation
  * sets the column (a formatter may have moved the censored line), and `blur` shades it again.
  */
-function restyleContent(content, settings, source, blur) {
+function restyleContent(content, settings, source, blur, tokens) {
 	const kinds = source && classify(source, settings.syntax);
 	const code = source ? source.filter((_, i) => kinds[i] === 'code') : null;
 	const angles = code && blur ? angleSets(code, settings) : null;
@@ -354,7 +409,7 @@ function restyleContent(content, settings, source, blur) {
 		}
 		cursor = found + 1;
 		const original = code[found];
-		const shaded = blur ? censorLine(original, { ...settings, blur }, angles[found]) : null;
+		const shaded = blur ? censorLine(original, { ...settings, blur, tokens }, angles[found]) : null;
 		const indent = leading(original);
 		return (
 			shaded ?? placeShade(censored.content, columns(indent, settings.tabWidth), indent.includes('\t'), settings)
@@ -365,7 +420,7 @@ function restyleContent(content, settings, source, blur) {
 
 // ─── Settings ───────────────────────────────────────────────────────────────────────────────────
 
-const DEFAULTS = { width: 50, blur: 'low', tabWidth: 'auto' };
+const DEFAULTS = { width: 50, blur: 'low', tokenMode: 'unblur', tabWidth: 'auto' };
 
 export function didacticHome() {
 	return process.env.DIDACTIC_HOME ?? join(homedir(), '.didactic');
@@ -540,6 +595,7 @@ function settingsFor(file, options) {
 		lineLength: width === 'auto' ? detectLineLength(file) : null,
 		tabWidth: tabWidth === 'auto' ? detectTabWidth(file) : tabWidth,
 		blur: pick('blur'),
+		tokenMode: pick('tokenMode'),
 	};
 }
 
@@ -557,16 +613,24 @@ function located(file, lines) {
 
 /** Which blur a block's censored lines show, as far as the shades tell. */
 function blurOf(block) {
-	const shaded = block.content.map((line) => /[░▒▓][░▒▓ ]*$/.exec(line)?.[0] ?? '').join('');
+	const shaded = block.content.map((line) => /[░▒▓].*$/.exec(line)?.[0] ?? '').join('');
 	if (!shaded) return 'none censored';
 	if (shaded.includes('░')) return 'low';
 	if (shaded.includes('▓')) return 'medium';
 	return shaded.includes(' ') ? 'high' : 'bars';
 }
 
+/** Token names from a comma-separated list. */
+const namesOf = (list) => (list ?? '').split(',').map((name) => name.trim()).filter(Boolean);
+
+/** The settings saved beside a solution, so a later restyle can shade it the same way. */
+const sidecarOf = (solution) => join(dirname(solution), 'block.json');
+
 /** Censor lines `from`-`to` (1-based, inclusive) of a file into a new block. */
-export function censor(file, { lines: range, id, title, tests, save, placeholder, ...options }) {
-	const settings = settingsFor(file, options);
+export function censor(file, { lines: range, id, title, tests, save, placeholder, tokens: list, ...options }) {
+	const base = settingsFor(file, options);
+	const tokens = checkTokens({ names: namesOf(list), mode: base.tokenMode });
+	const settings = { ...base, tokens };
 	const lines = readLines(file);
 	const [from, to] = range.split('-').map(Number);
 	if (!(from >= 1 && to >= from && to <= lines.length)) throw new Error(`Bad line range "${range}".`);
@@ -574,6 +638,8 @@ export function censor(file, { lines: range, id, title, tests, save, placeholder
 	if (save) {
 		mkdirSync(dirname(save), { recursive: true });
 		writeFileSync(save, `${piece.join('\n')}\n`);
+		const saved = { blur: settings.blur, tokens: tokens?.names ?? [], tokenMode: settings.tokenMode };
+		writeFileSync(sidecarOf(save), `${JSON.stringify(saved, null, '\t')}\n`);
 	}
 
 	const kinds = classify(piece, settings.syntax);
@@ -592,7 +658,8 @@ export function censor(file, { lines: range, id, title, tests, save, placeholder
 		content.push(...placeholder.split('\n').map((line) => indent + line), '');
 	}
 
-	const block = { id, title, tests, indent, content };
+	const listed = tokens?.mode === 'list' ? tokens.names : [];
+	const block = { id, title, tests, tokens: listed, indent, content };
 	const rendered = renderBlock(block, settings);
 	lines.splice(from - 1, to - from + 1, ...rendered);
 	writeFileSync(file, lines.join('\n'));
@@ -600,21 +667,41 @@ export function censor(file, { lines: range, id, title, tests, save, placeholder
 }
 
 /** Redraw blocks at the current width and alignment, optionally at a new blur. */
-export function restyle(file, { id, blur = [], solution = [], ...options }) {
-	const settings = settingsFor(file, options);
+export function restyle(file, { id, blur = [], solution = [], tokens = [], tokenMode = [], ...options }) {
+	const settings = settingsFor(file, { ...options, tokenMode: undefined });
 	const perBlock = (values) =>
 		Object.fromEntries(values.map((value) => (value.includes('=') ? value.split(/=(.*)/s).slice(0, 2) : ['*', value])));
 	const blurs = perBlock(blur);
 	const solutions = perBlock(solution);
+	const tokenLists = perBlock(tokens);
+	const tokenModes = perBlock(tokenMode);
 	const lines = readLines(file);
 	const notes = [];
 	for (const block of findBlocks(lines).reverse()) {
 		if (id && block.id !== id) continue;
-		const level = blurs[block.id] ?? blurs['*'];
-		const sourceFile = solutions[block.id] ?? solutions['*'];
-		if (level && !sourceFile) throw new Error(`Changing [${block.id}]'s blur needs --solution ${block.id}=<file>.`);
+		const pick = (values) => values[block.id] ?? values['*'];
+		const sourceFile = pick(solutions);
+		const changes = [pick(blurs), pick(tokenLists), pick(tokenModes)].some((value) => value !== undefined);
+		if (changes && !sourceFile) {
+			throw new Error(`Changing [${block.id}]'s blur or tokens needs --solution ${block.id}=<file>.`);
+		}
 		const source = sourceFile ? readLines(sourceFile) : null;
-		const { content, missed } = restyleContent(block.content, settings, source, level);
+		const saved = sourceFile ? (readJson(sidecarOf(sourceFile)) ?? {}) : {};
+
+		// Re-shade from the solution: what changed, else what was saved, else what the block shows.
+		let level = null;
+		let shownTokens = null;
+		if (source) {
+			const seen = blurOf(block);
+			level = pick(blurs) ?? saved.blur ?? (BLURS.includes(seen) ? seen : settings.blur);
+			const names = pick(tokenLists) !== undefined ? namesOf(pick(tokenLists)) : (saved.tokens ?? block.tokens);
+			const mode = pick(tokenModes) ?? saved.tokenMode ?? (block.tokens.length ? 'list' : settings.tokenMode);
+			shownTokens = checkTokens({ names, mode });
+			block.tokens = shownTokens?.mode === 'list' ? shownTokens.names : [];
+			const next = { blur: level, tokens: shownTokens?.names ?? [], tokenMode: mode };
+			writeFileSync(sidecarOf(sourceFile), `${JSON.stringify(next, null, '\t')}\n`);
+		}
+		const { content, missed } = restyleContent(block.content, settings, source, level, shownTokens);
 		for (const i of missed) notes.push(`[${block.id}] no solution line matches censored line ${i + 1} of the block; kept as it was.`);
 		const rendered = renderBlock({ ...block, content }, settings);
 		lines.splice(block.first, block.last - block.first + 1, ...rendered);
@@ -654,6 +741,8 @@ const OPTIONS = {
 	title: { type: 'string' },
 	tests: { type: 'string' },
 	blur: { type: 'string', multiple: true },
+	tokens: { type: 'string', multiple: true },
+	'token-mode': { type: 'string', multiple: true },
 	solution: { type: 'string', multiple: true },
 	save: { type: 'string' },
 	placeholder: { type: 'string' },
@@ -664,8 +753,12 @@ const OPTIONS = {
 export function main(argv) {
 	const { values, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
 	const [command, ...files] = positionals;
-	const { 'tab-width': tabWidth, ...rest } = values;
-	const options = { ...rest, ...(tabWidth !== undefined && { tabWidth }) };
+	const { 'tab-width': tabWidth, 'token-mode': tokenMode, ...rest } = values;
+	const options = {
+		...rest,
+		...(tabWidth !== undefined && { tabWidth }),
+		...(tokenMode !== undefined && { tokenMode }),
+	};
 	if (files.length === 0) throw new Error('Name a file.');
 	const paths = files.map((file) => resolve(file));
 	switch (command) {
@@ -673,7 +766,12 @@ export function main(argv) {
 			for (const key of ['lines', 'id', 'title', 'tests']) {
 				if (!options[key]) throw new Error(`censor needs --${key}.`);
 			}
-			return censor(paths[0], { ...options, blur: options.blur?.[0] });
+			return censor(paths[0], {
+				...options,
+				blur: options.blur?.[0],
+				tokens: options.tokens?.[0],
+				tokenMode: options.tokenMode?.[0],
+			});
 		}
 		case 'restyle':
 			return paths.map((path) => restyle(path, options)).join('\n');
