@@ -55,6 +55,36 @@ export function tokenSpans(chars, names) {
 	return covered;
 }
 
+/**
+ * The character indexes of text strings in some code: quoted literals with a space in them, such as
+ * test names, messages, and copy. They're shown as written at any blur, because their wording can't
+ * be worked out from the code and guessing it teaches nothing. A string holding a comment closer
+ * stays shaded, so it can't end the comment that carries the shading.
+ */
+export function textSpans(chars) {
+	const covered = new Set();
+	for (let i = 0; i < chars.length; i++) {
+		const quote = chars[i];
+		if (quote !== "'" && quote !== '"' && quote !== '`') continue;
+		let end = i + 1;
+		while (end < chars.length && chars[end] !== quote) end += chars[end] === '\\' ? 2 : 1;
+		if (end >= chars.length) break;
+		const text = chars.slice(i + 1, end).join('');
+		if (/\s/.test(text) && /\p{L}/u.test(text) && !/\*\/|-->/.test(text)) {
+			for (let k = i; k <= end; k++) covered.add(k);
+		}
+		i = end;
+	}
+	return covered;
+}
+
+/** Shaded content with its text strings taken out, to read the shading on its own. */
+function withoutText(content) {
+	const chars = [...content];
+	const text = textSpans(chars);
+	return chars.filter((_, i) => !text.has(i)).join('');
+}
+
 /** Cross out one character of a token: `X` for capitals, `x` for other letters and digits. */
 export function crossOut(ch) {
 	if (ch !== ch.toLowerCase()) return 'X';
@@ -79,14 +109,17 @@ function checkTokens(tokens) {
  * - medium: spaces stay; brackets are ▓; everything else is ▒.
  * - high: spaces stay; everything else is ▒.
  * - bars: everything is ▒.
- * `tokens` (`{ names, mode }`) are then shown as their mode says, at any blur.
+ * `tokens` (`{ names, mode }`) are then shown as their mode says, at any blur, and text strings
+ * (see textSpans) are shown as written.
  */
 export function shade(code, blur, angles = new Set(), tokens = null) {
 	if (!BLURS.includes(blur)) throw new Error(`Unknown blur "${blur}": use ${BLURS.join(', ')}.`);
 	const chars = [...code];
 	const shown = checkTokens(tokens) && ['unblur', 'cross'].includes(tokens.mode) ? tokenSpans(chars, tokens.names) : new Set();
+	const text = textSpans(chars);
 	return chars
 		.map((ch, i) => {
+			if (text.has(i)) return ch;
 			if (shown.has(i)) return tokens.mode === 'cross' ? crossOut(ch) : ch;
 			if (blur === 'bars') return '▒';
 			if (/\s/.test(ch)) return ' ';
@@ -219,8 +252,11 @@ export function parseCensored(line, { syntax, tabWidth }) {
 	rest = rest.slice(open.length, rest.length - close.length);
 	const older = rest.startsWith(' ');
 	const content = rest.trimStart();
-	// Shading, plus any tokens shown in it; a line with no shading at all is a comment or code.
-	if (!/^[░▒▓\p{L}\p{N}_$ ]+$/u.test(content) || !/[░▒▓]/.test(content)) return null;
+	// Shading, plus any tokens and text strings shown in it. A line with no shading is a comment,
+	// unless it's a text string alone, hugging the marker as only a censored line does.
+	const shaded = withoutText(content);
+	if (!/^[░▒▓\p{L}\p{N}_$ ]*$/u.test(shaded)) return null;
+	if (!/[░▒▓]/.test(shaded) && (older || shaded.trim() !== '' || content === '')) return null;
 	const col = columns(indent, tabWidth) + (older ? 0 : open.length);
 	return { content, col, useTabs: indent.includes('\t') };
 }
@@ -613,7 +649,9 @@ function located(file, lines) {
 
 /** Which blur a block's censored lines show, as far as the shades tell. */
 function blurOf(block) {
-	const shaded = block.content.map((line) => /[░▒▓].*$/.exec(line)?.[0] ?? '').join('');
+	const shaded = block.content
+		.map((line) => withoutText(/[░▒▓].*$/.exec(line)?.[0] ?? ''))
+		.join('');
 	if (!shaded) return 'none censored';
 	if (shaded.includes('░')) return 'low';
 	if (shaded.includes('▓')) return 'medium';

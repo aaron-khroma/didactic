@@ -84,9 +84,31 @@ describe('tokens', () => {
 	});
 });
 
+describe('text strings', () => {
+	it('shows quoted text with a space as written, at any blur', () => {
+		const code = "it('adds two numbers', () => {";
+		assert.equal(shade(code, 'low'), "▒▒▓'adds two numbers'░ ▓▓ ░░ ▓");
+		assert.equal(shade(code, 'bars'), "▒▒▒'adds two numbers'▒▒▒▒▒▒▒▒▒");
+	});
+
+	it('shades strings that are names or hold a comment closer', () => {
+		assert.equal(shade("get('user_id')", 'high'), '▒'.repeat(14));
+		assert.equal(shade("log('a */ b')", 'high'), '▒▒▒▒▒▒ ▒▒ ▒▒▒');
+	});
+
+	it('reads censored lines that show strings, but not comments', () => {
+		const settings = { syntax: ts, tabWidth: 4 };
+		const censored = censorLine("\tit('adds two numbers', () => {", { ...settings, blur: 'low' });
+		assert.equal(parseCensored(censored, settings).content, "▒▒▓'adds two numbers'░ ▓▓ ░░ ▓");
+		assert.equal(parseCensored(censorLine("\t'Hello world'", { ...settings, blur: 'low' }), settings).content, "'Hello world'");
+		assert.equal(parseCensored('\t// "Hello world"', settings), null);
+		assert.equal(parseCensored('\t//', settings), null);
+	});
+});
+
 describe('censorLine', () => {
 	it('moves the comment marker into the indentation, so the shading starts where the code did', () => {
-		const line = "\t\tconsole.log('Hello world');";
+		const line = '\t\tconsole.log(greeting_text);';
 		assert.equal(censorLine(line, { syntax: ts, blur: 'bars', tabWidth: 4 }), `\t  //${'▒'.repeat(27)}`);
 		assert.equal(censorLine(line, { syntax: ts, blur: 'bars', tabWidth: 2 }), `\t//${'▒'.repeat(27)}`);
 	});
@@ -197,6 +219,18 @@ describe('blocks in a file', () => {
 
 		clean(file, { tabWidth: '4' });
 		assert.equal(read(), 'function f(): number {\n\t// Add them up.\n}\n');
+	});
+
+	it('cleans and restyles censored lines that show strings', () => {
+		const tested = ['describe(() => {', "\tit('adds two numbers', () => {", '\t\tcheck();', '\t});', '});', ''].join('\n');
+		const { dir, file, read } = scratch('t.ts', tested);
+		const save = join(dir, 'solution.ts');
+		censor(file, { lines: '2-4', id: 'A', title: 'Adding', tests: 'npm test', save, blur: 'bars', width: '50', tabWidth: '4' });
+		assert.match(read(), /\/\/▒▒▒'adds two numbers'▒▒▒▒▒▒▒▒▒\n/);
+		restyle(file, { blur: ['A=low'], solution: [`A=${save}`], width: '50', tabWidth: '4' });
+		assert.match(read(), /\/\/▒▒▓'adds two numbers'░ ▓▓ ░░ ▓\n/);
+		clean(file, { tabWidth: '4' });
+		assert.equal(read(), 'describe(() => {\n});\n');
 	});
 
 	it('converts older line-comment blocks, keeping the user’s own code', () => {

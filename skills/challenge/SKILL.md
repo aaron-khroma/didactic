@@ -78,6 +78,8 @@ Mix both kinds in a round. Besides the low-blur challenges that teach new topics
 
 **List each challenge's tokens**: the names the piece invents for itself, which the user can't know in advance. These are its local variables and constants, parameters, inner functions, destructured bindings, and loop variables. Names the piece gets from elsewhere stay shaded: imports, the surrounding code's names, and names an API dictates (a method, an option key, a property the library defines). Those are part of what the user is learning, or they can find them by reading around the block. Tokens spare the user from guessing your naming conventions, so the effort goes into what the code does with the data.
 
+**Text strings are never blurred**: test names, error and log messages, UI copy, and any other quoted text with a space in it. Their exact wording can't be worked out from the code, and guessing it teaches nothing. The block tool shows them as written at every blur and token mode, so you don't list them as tokens. If one holds a comment closer (`*/`, `-->`), it would end the comment that carries the shading, so the tool shades it: move that text to a constant above the block while shaping the piece in step 4.
+
 **Choose the token mode** the same way as the blur:
 - **`unblur`** leaves tokens as written in the shading. It shows what data each line handles and where. Use it with new or complex concepts.
 - **`list`** shades tokens like any code and lists them in the block's header. The user knows the names but has to work out where each one goes.
@@ -105,7 +107,7 @@ node blocks.mjs censor <file> --lines 38-73 --id C --title "Installing during re
 ```
 
 - **`--tests`**: the check command that turns this block green.
-- **`--blur`**: how much the shading gives away. `bars` shades every character `▒`; `high` keeps spaces; `medium` also shows brackets as `▓`; `low` also shows operators and punctuation as `░`. Brackets are `()`, `[]`, `{}`, and, in languages with generics or tags, `<>` pairs; comparisons and shifts stay operators. Use the blur chosen for the challenge in step 3.
+- **`--blur`**: how much the shading gives away. `bars` shades every character `▒`; `high` keeps spaces; `medium` also shows brackets as `▓`; `low` also shows operators and punctuation as `░`. Text strings show as written at every level (see step 3). Brackets are `()`, `[]`, `{}`, and, in languages with generics or tags, `<>` pairs; comparisons and shifts stay operators. Use the blur chosen for the challenge in step 3.
 - **`--tokens`** and **`--token-mode`**: the tokens and mode chosen in step 3. Tokens match whole words only, so `wire` doesn't touch `wirePath`. The tool saves the blur and tokens to `block.json` beside the solution, so a later `restyle` shades the block the same way.
 - **`--placeholder`**: the smallest code that keeps the file compiling and the check red (a stub `const` of the right type, a `throw`). The tool puts it at the bottom of the block under a comment saying to delete it once the code above is written. Leave it out when the code around the block already compiles.
 - **Title**: the tool rejects one too long for the block's width; shorten it.
