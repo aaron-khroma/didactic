@@ -55,6 +55,14 @@ The shading's **blur** sets the difficulty. The line above is `var handle = setT
 
 Each block's `TESTS:` line is the check that goes from red to green when your code is right. A brief in the repo's notes folder teaches each concept: the problem it solves, how it works phase by phase, a trace through the real code, the official docs, and hints from gentle to strong. When you're done, the agent reviews your code like a senior colleague, logs what you practiced, and cleans the blocks out before committing. Commits read as ordinary project work.
 
+### `/exam [task | commit range | PR]`
+
+The lighter sibling of `/challenge`: you don't write any code. The agent does the task, or takes changes that already exist (with nothing named, the current branch's changes), and lists the key points someone must understand to own that code. You drop any you already know.
+
+It then writes a textbook for the changes in the repo's notes folder: the system at a glance, with a map of every construct the changes created, and a section teaching each key point from scratch, with a trace through the real code and links to official docs.
+
+Then the exam starts. It's open-book, so the questions ask you to reason rather than recall: predict what the code does with an input, explain why it's built this way, find the bug in an altered version, say where a new feature would go. The agent checks each answer against the code, explains every miss, and adds what you were missing to the textbook. A missed point comes back in a later round as a new question. Once every point has been answered correctly, a final round covers all of them again, and the exam ends only when you get through it without a miss. What you learned goes in the same log as challenges.
+
 ## Install
 
 The skills need Node 20 or newer.
@@ -66,7 +74,7 @@ claude plugin marketplace add aaron-khroma/didactic
 claude plugin install didactic@didactic
 ```
 
-The skill runs as `/didactic:challenge <task>`.
+The skills run as `/didactic:challenge <task>` and `/didactic:exam [task]`.
 
 **Gemini CLI**
 
@@ -74,9 +82,9 @@ The skill runs as `/didactic:challenge <task>`.
 gemini extensions install https://github.com/aaron-khroma/didactic
 ```
 
-The extension adds the skill and a `/challenge <task>` command. Update with `gemini extensions update didactic`.
+The extension adds the skills and the `/challenge <task>` and `/exam [task]` commands. Update with `gemini extensions update didactic`.
 
-**Antigravity and other agents** that read [Agent Skills](https://agentskills.io): copy or symlink `skills/challenge` into the agent's skills folder, such as `.agents/skills/` in a project or `~/.gemini/skills/`. Antigravity can also import the installed Claude Code plugin with `agy plugin import claude`.
+**Antigravity and other agents** that read [Agent Skills](https://agentskills.io): copy or symlink `skills/challenge` and `skills/exam` into the agent's skills folder, such as `.agents/skills/` in a project or `~/.gemini/skills/`. Antigravity can also import the installed Claude Code plugin with `agy plugin import claude`.
 
 ## Settings
 

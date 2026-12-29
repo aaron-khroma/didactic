@@ -1,0 +1,6 @@
+description = "Do a task (or take existing changes), teach what was built, then examine you on it until you understand every key point."
+prompt = """
+Use the exam skill for this, following its steps exactly:
+
+{{args}}
+"""
